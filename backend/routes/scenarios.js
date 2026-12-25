@@ -122,4 +122,48 @@ router.get('/', async (req, res) => {
   }
 });
 
+
+// GET: Retrieve one scenario by ID
+router.get('/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // Validate UUID
+    const uuidPattern =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+    if (!uuidPattern.test(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid scenario ID.'
+      });
+    }
+
+    const result = await pool.query(
+      'SELECT * FROM scenarios WHERE id = $1',
+      [id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Scenario not found.'
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      scenario: result.rows[0]
+    });
+
+  } catch (error) {
+    console.error('Fetch scenario error:', error.message);
+
+    res.status(500).json({
+      success: false,
+      message: 'Unable to fetch scenario.'
+    });
+  }
+});
+
 module.exports = router;
