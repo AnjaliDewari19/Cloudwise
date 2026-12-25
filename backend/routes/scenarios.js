@@ -1,5 +1,6 @@
 const generateRecommendation = require('../services/recommendation');
 const calculateCosts = require('../services/costTemp');
+const simulateElasticity = require('../services/elasticitySimulator');
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/db');
@@ -239,6 +240,43 @@ router.get('/:id/cost', async (req, res) => {
 
   } catch (error) {
     console.error('Cost calculation error:', error.message);
+
+    res.status(400).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
+
+// GET elasticity simulation for a scenario
+router.get('/:id/elasticity', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const result = await pool.query(
+      'SELECT * FROM scenarios WHERE id = $1',
+      [id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Scenario not found.'
+      });
+    }
+
+    const scenario = result.rows[0];
+
+    const elasticity = simulateElasticity(scenario);
+
+    res.json({
+      success: true,
+      scenario_id: scenario.id,
+      elasticity
+    });
+
+  } catch (error) {
+    console.error('Elasticity simulation error:', error.message);
 
     res.status(400).json({
       success: false,
