@@ -115,7 +115,7 @@ router.get('/', async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Fetch scenarios error:', error.message);
+    console.error('Fetch scenarios error:', error);
 
     res.status(500).json({
       success: false,

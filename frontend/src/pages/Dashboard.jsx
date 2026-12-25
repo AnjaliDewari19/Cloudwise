@@ -5,7 +5,7 @@ import {
   LineElement, BarElement, Tooltip, Legend, Filler
 } from "chart.js";
 import { Activity, Wallet, Server, AlertTriangle, RefreshCw } from "lucide-react";
-import { API } from "../config/api";
+import { API_ROOT } from "../config/api";
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Tooltip, Legend, Filler);
 const money = (value) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(Number(value || 0));
@@ -21,7 +21,7 @@ export default function Dashboard() {
   async function loadDashboard(preferredId) {
     try {
       setLoading(true); setError("");
-      const response = await fetch(`${API}/scenarios`);
+      const response = await fetch(`${API_ROOT}/scenarios`);
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || "Unable to load scenarios.");
       const list = result.scenarios || [];
@@ -30,8 +30,8 @@ export default function Dashboard() {
       if (!chosen) { setScenarioId(""); setCosts(null); setElasticity(null); return; }
       setScenarioId(chosen);
       const [costResponse, elasticityResponse] = await Promise.all([
-        fetch(`${API}/scenarios/${chosen}/cost`),
-        fetch(`${API}/scenarios/${chosen}/elasticity`)
+        fetch(`${API_ROOT}/scenarios/${chosen}/cost`),
+        fetch(`${API_ROOT}/scenarios/${chosen}/elasticity`)
       ]);
       const [costData, elasticityData] = await Promise.all([costResponse.json(), elasticityResponse.json()]);
       if (!costResponse.ok || !costData.success) throw new Error(costData.message || "Unable to load cost data.");

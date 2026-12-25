@@ -45,7 +45,7 @@ app.get('/api/db-test', async (req, res) => {
       database_time: result.rows[0].current_time
     });
   } catch (error) {
-    console.error('Database error:', error.message);
+    console.error('Database error:', error);
 
     res.status(500).json({
       success: false,
