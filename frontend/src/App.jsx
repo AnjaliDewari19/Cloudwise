@@ -1,4 +1,3 @@
-
 import {
   BrowserRouter,
   Routes,
@@ -18,8 +17,9 @@ import {
 
 import Dashboard from "./pages/Dashboard";
 
+import CreateScenario from "./pages/CreateScenario";
+
 import {
-  CreateScenario,
   Scenarios,
   Compare,
   HowWeDecide
