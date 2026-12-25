@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import Dashboard from "./pages/Dashboard";
+import ScenarioDetails from "./pages/ScenarioDetails";
 import "./styles/OtherPages.css";
 import CreateScenario from "./pages/CreateScenario";
 
@@ -100,6 +101,7 @@ function App() {
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/create-scenario" element={<CreateScenario />} />
               <Route path="/scenarios" element={<Scenarios />} />
+              <Route path="/scenario/:id" element={<ScenarioDetails />} />
               <Route path="/compare" element={<Compare />} />
               <Route path="/how-we-decide" element={<HowWeDecide />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
