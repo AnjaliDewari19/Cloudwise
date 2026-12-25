@@ -1,4 +1,4 @@
-
+const generateRecommendation = require('../services/recommendation');
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/db');
@@ -162,6 +162,43 @@ router.get('/:id', async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Unable to fetch scenario.'
+    });
+  }
+});
+
+
+// GET: Generate recommendation for a scenario
+router.get('/:id/recommendation', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const result = await pool.query(
+      'SELECT * FROM scenarios WHERE id = $1',
+      [id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Scenario not found.'
+      });
+    }
+
+    const recommendation =
+      generateRecommendation(result.rows[0]);
+
+    res.status(200).json({
+      success: true,
+      scenario_id: id,
+      recommendation
+    });
+
+  } catch (error) {
+    console.error('Recommendation error:', error.message);
+
+    res.status(500).json({
+      success: false,
+      message: 'Unable to generate recommendation.'
     });
   }
 });
