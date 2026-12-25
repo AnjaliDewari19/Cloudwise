@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420" width="980" height="420" font-family="Inter, Arial, sans-serif">
+  <rect width="980" height="420" rx="16" fill="#f7f5f0"/>
+  <text x="40" y="42" font-size="22" font-weight="700" fill="#173d32">CloudWise Architecture — Problem 2 (Cloud Hackathon 2026)</text>
+  <text x="40" y="64" font-size="12" fill="#66776c">Stateless three-tier web app on 100% free-tier cloud services · Zero card required</text>
+
+  <!-- User Browser -->
+  <rect x="35" y="125" width="150" height="165" rx="12" fill="#ffffff" stroke="#173d32" stroke-width="2"/>
+  <text x="110" y="155" font-size="13" font-weight="700" fill="#173d32" text-anchor="middle">User / Evaluator</text>
+  <text x="110" y="176" font-size="11" fill="#55665d" text-anchor="middle">Web Browser</text>
+  <rect x="52" y="196" width="116" height="28" rx="6" fill="#e8eee8"/>
+  <text x="110" y="214" font-size="10" font-weight="600" fill="#244c3d" text-anchor="middle">Desktop &amp; Mobile</text>
+  <rect x="52" y="232" width="116" height="28" rx="6" fill="#f8f0df"/>
+  <text x="110" y="250" font-size="10" font-weight="600" fill="#9e6b17" text-anchor="middle">/scenario/{id} Links</text>
+
+  <!-- Arrow 1 -->
+  <line x1="185" y1="208" x2="238" y2="208" stroke="#173d32" stroke-width="2"/>
+  <polygon points="238,203 248,208 238,213" fill="#173d32"/>
+  <text x="216" y="198" font-size="10" fill="#55665d" text-anchor="middle">HTTPS</text>
+
+  <!-- Frontend -->
+  <rect x="248" y="105" width="205" height="210" rx="12" fill="#ffffff" stroke="#4f7b65" stroke-width="2"/>
+  <rect x="248" y="105" width="205" height="36" rx="10" fill="#173d32"/>
+  <text x="350" y="128" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">Frontend (PaaS · Vercel Free)</text>
+  <text x="350" y="160" font-size="11" font-weight="600" fill="#292d2a" text-anchor="middle">React 19 + Vite + Chart.js</text>
+  <text x="264" y="185" font-size="10" fill="#55665d">• Dashboard &amp; Recommendations</text>
+  <text x="264" y="204" font-size="10" fill="#55665d">• Create Scenario + Live Preview</text>
+  <text x="264" y="223" font-size="10" fill="#55665d">• Cost Analysis + Break-even</text>
+  <text x="264" y="242" font-size="10" fill="#55665d">• Elasticity Simulator (Slider)</text>
+  <text x="264" y="261" font-size="10" fill="#55665d">• Scenarios, Compare, PDF Print</text>
+  <text x="264" y="280" font-size="10" fill="#55665d">• How We Decide (Rule Docs)</text>
+  <text x="350" y="302" font-size="9" fill="#78927f" text-anchor="middle">SPA Rewrite via vercel.json</text>
+
+  <!-- Arrow 2 -->
+  <line x1="453" y1="208" x2="508" y2="208" stroke="#173d32" stroke-width="2"/>
+  <polygon points="508,203 518,208 508,213" fill="#173d32"/>
+  <text x="485" y="198" font-size="10" fill="#55665d" text-anchor="middle">REST JSON</text>
+
+  <!-- Backend -->
+  <rect x="518" y="95" width="225" height="230" rx="12" fill="#ffffff" stroke="#d5a044" stroke-width="2"/>
+  <rect x="518" y="95" width="225" height="36" rx="10" fill="#b17c23"/>
+  <text x="630" y="118" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">Backend API (PaaS · Render Free)</text>
+  <text x="630" y="150" font-size="11" font-weight="600" fill="#292d2a" text-anchor="middle">Node.js + Express 5 (Stateless)</text>
+  <text x="534" y="175" font-size="10" fill="#55665d">• GET /health (roll_no, commit)</text>
+  <text x="534" y="194" font-size="10" fill="#55665d">• GET /api/config (single source)</text>
+  <text x="534" y="213" font-size="10" fill="#55665d">• POST /api/estimate (stateless)</text>
+  <text x="534" y="232" font-size="10" fill="#55665d">• CRUD /api/scenarios + /analysis</text>
+  <rect x="534" y="248" width="193" height="62" rx="8" fill="#f7f5f0" stroke="#e5e3dc"/>
+  <text x="630" y="266" font-size="10" font-weight="700" fill="#173d32" text-anchor="middle">config/cloudConfig.js</text>
+  <text x="630" y="282" font-size="9" fill="#55665d" text-anchor="middle">70% Util · Min 1 · 1 hr Delay</text>
+  <text x="630" y="297" font-size="9" fill="#55665d" text-anchor="middle">Mixed Plan + Break-Even Engine</text>
+
+  <!-- Arrow 3 -->
+  <line x1="743" y1="208" x2="788" y2="208" stroke="#173d32" stroke-width="2"/>
+  <polygon points="788,203 798,208 788,213" fill="#173d32"/>
+  <text x="770" y="198" font-size="10" fill="#55665d" text-anchor="middle">TLS SQL</text>
+
+  <!-- Database -->
+  <rect x="798" y="125" width="150" height="165" rx="12" fill="#ffffff" stroke="#244c3d" stroke-width="2"/>
+  <rect x="798" y="125" width="150" height="36" rx="10" fill="#244c3d"/>
+  <text x="873" y="148" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">DB (PaaS · Neon)</text>
+  <text x="873" y="182" font-size="11" font-weight="600" fill="#292d2a" text-anchor="middle">Serverless Postgres</text>
+  <text x="873" y="205" font-size="10" fill="#55665d" text-anchor="middle">Table: scenarios</text>
+  <text x="873" y="224" font-size="9" fill="#777a74" text-anchor="middle">UUID, name, users,</text>
+  <text x="873" y="238" font-size="9" fill="#777a74" text-anchor="middle">24-hr traffic JSON,</text>
+  <text x="873" y="252" font-size="9" fill="#777a74" text-anchor="middle">storage, egress, flags</text>
+  <text x="873" y="274" font-size="9" fill="#78927f" text-anchor="middle">Scale-to-zero Free Tier</text>
+
+  <!-- Footer legend -->
+  <rect x="35" y="352" width="913" height="44" rx="10" fill="#e8eee8"/>
+  <text x="54" y="378" font-size="11" fill="#244c3d" font-weight="600">Source Control: GitHub (Public Repo)  ·  Object Storage: Not Needed  ·  Secrets: Platform Env Vars Only (.env.example committed)  ·  Auth: Public Read/Write Demo</text>
+</svg>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Save, RotateCcw, Info } from "lucide-react";
+import { Save, RotateCcw, Info, Calculator } from "lucide-react";
+import { API_ROOT } from "../config/api";
 import "../styles/CreateScenario.css";
 
 const ERP_TRAFFIC = [
@@ -19,6 +20,13 @@ const FOOD_TRAFFIC = [
 
 const EMPTY_TRAFFIC = Array(24).fill(0);
 
+const money = (value) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0
+  }).format(Number(value || 0));
+
 export default function CreateScenario() {
   const navigate = useNavigate();
 
@@ -33,6 +41,8 @@ export default function CreateScenario() {
   });
 
   const [loading, setLoading] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [preview, setPreview] = useState(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -46,7 +56,6 @@ export default function CreateScenario() {
   function updateTraffic(index, value) {
     const updatedTraffic = [...form.hourly_traffic];
     updatedTraffic[index] = value;
-
     updateField("hourly_traffic", updatedTraffic);
   }
 
@@ -58,6 +67,7 @@ export default function CreateScenario() {
     } else {
       updateField("hourly_traffic", [...EMPTY_TRAFFIC]);
     }
+    setPreview(null);
   }
 
   function resetForm() {
@@ -70,9 +80,67 @@ export default function CreateScenario() {
       requires_os_control: false,
       campus_data: false
     });
-
+    setPreview(null);
     setMessage("");
     setError("");
+  }
+
+  function buildValidatedPayload({ requireName = true } = {}) {
+    if (requireName && !form.scenario_name.trim()) {
+      throw new Error("Please enter a scenario name.");
+    }
+
+    const users = Number(form.users);
+    if (!Number.isInteger(users) || users <= 0) {
+      throw new Error("Users must be a positive whole number.");
+    }
+
+    if (
+      form.hourly_traffic.length !== 24 ||
+      !form.hourly_traffic.every(
+        (value) => value !== "" && Number.isFinite(Number(value)) && Number(value) >= 0
+      )
+    ) {
+      throw new Error("Please enter valid non-negative traffic values for all 24 hours.");
+    }
+
+    const storage = Number(form.storage_gb);
+    const dataOut = Number(form.data_out_gb);
+    if (!Number.isFinite(storage) || storage < 0 || !Number.isFinite(dataOut) || dataOut < 0) {
+      throw new Error("Storage and data transfer cannot be negative.");
+    }
+
+    return {
+      ...form,
+      scenario_name: form.scenario_name.trim(),
+      users,
+      hourly_traffic: form.hourly_traffic.map(Number),
+      storage_gb: storage,
+      data_out_gb: dataOut
+    };
+  }
+
+  async function handlePreviewEstimate() {
+    setMessage("");
+    setError("");
+    try {
+      const payload = buildValidatedPayload({ requireName: false });
+      setPreviewLoading(true);
+      const response = await fetch(`${API_ROOT}/estimate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to calculate estimate.");
+      }
+      setPreview(result);
+    } catch (err) {
+      setError(err.message || "Could not connect to the backend.");
+    } finally {
+      setPreviewLoading(false);
+    }
   }
 
   async function handleSubmit(event) {
@@ -80,71 +148,29 @@ export default function CreateScenario() {
     setMessage("");
     setError("");
 
-    if (!form.scenario_name.trim()) {
-      setError("Please enter a scenario name.");
+    let payload;
+    try {
+      payload = buildValidatedPayload({ requireName: true });
+    } catch (err) {
+      setError(err.message);
       return;
     }
-
-    if (
-      !Number.isInteger(Number(form.users)) ||
-      Number(form.users) <= 0
-    ) {
-      setError("Please enter a valid number of users.");
-      return;
-    }
-
-    if (
-      form.hourly_traffic.length !== 24 ||
-      !form.hourly_traffic.every(
-        (value) => Number.isFinite(Number(value)) && Number(value) >= 0
-      )
-    ) {
-      setError("Please enter valid traffic values for all 24 hours.");
-      return;
-    }
-
-    if (
-      !Number.isFinite(Number(form.storage_gb)) ||
-      Number(form.storage_gb) < 0 ||
-      !Number.isFinite(Number(form.data_out_gb)) ||
-      Number(form.data_out_gb) < 0
-    ) {
-      setError("Storage and data transfer cannot be negative.");
-      return;
-    }
-
-    const payload = {
-      ...form,
-      scenario_name: form.scenario_name.trim(),
-      users: Number(form.users),
-      hourly_traffic: form.hourly_traffic.map(Number),
-      storage_gb: Number(form.storage_gb),
-      data_out_gb: Number(form.data_out_gb)
-    };
 
     try {
       setLoading(true);
-
-      const response = await fetch(
-        "http://localhost:5000/api/scenarios",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify(payload)
-        }
-      );
+      const response = await fetch(`${API_ROOT}/scenarios`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
 
       const result = await response.json();
-
       if (!response.ok || !result.success) {
         throw new Error(result.message || "Unable to save scenario.");
       }
 
-      setMessage("Scenario saved successfully!");
+      setMessage("Scenario saved successfully! Redirecting to saved scenarios...");
 
-      // Keep the saved scenario ID for the next page.
       const savedId =
         result.scenario?.id ||
         result.scenario?.scenario_id ||
@@ -156,7 +182,7 @@ export default function CreateScenario() {
           navigate("/scenarios", {
             state: { newScenarioId: savedId }
           });
-        }, 1000);
+        }, 700);
       }
     } catch (err) {
       setError(err.message || "Could not connect to the backend.");
@@ -172,22 +198,17 @@ export default function CreateScenario() {
           <p className="eyebrow">WORKLOAD CONFIGURATION</p>
           <h1>Create Scenario</h1>
           <p className="subheading">
-            Tell us about your application workload to estimate its cloud needs.
+            Configure your application workload, preview live estimates, and save a shareable URL.
           </p>
         </div>
 
-        <button
-          type="button"
-          className="reset-button"
-          onClick={resetForm}
-        >
+        <button type="button" className="reset-button" onClick={resetForm}>
           <RotateCcw size={16} />
           Reset
         </button>
       </div>
 
       <form onSubmit={handleSubmit} className="scenario-form">
-
         <section className="form-section">
           <div className="section-heading">
             <span className="section-number">01</span>
@@ -205,9 +226,7 @@ export default function CreateScenario() {
                 placeholder="e.g. College ERP"
                 maxLength={100}
                 value={form.scenario_name}
-                onChange={(e) =>
-                  updateField("scenario_name", e.target.value)
-                }
+                onChange={(e) => updateField("scenario_name", e.target.value)}
                 required
               />
             </label>
@@ -219,9 +238,7 @@ export default function CreateScenario() {
                 min="1"
                 step="1"
                 value={form.users}
-                onChange={(e) =>
-                  updateField("users", e.target.value)
-                }
+                onChange={(e) => updateField("users", e.target.value)}
                 required
               />
             </label>
@@ -233,7 +250,7 @@ export default function CreateScenario() {
             <span className="section-number">02</span>
             <div>
               <h2>Traffic configuration</h2>
-              <p>Choose a template or customise your hourly traffic.</p>
+              <p>Choose a template or customise your 24-hour traffic curve.</p>
             </div>
           </div>
 
@@ -244,7 +261,7 @@ export default function CreateScenario() {
               onClick={() => selectTemplate("erp")}
             >
               College ERP
-              <small>Academic day traffic</small>
+              <small>Academic day traffic peak (700 RPS)</small>
             </button>
 
             <button
@@ -253,7 +270,7 @@ export default function CreateScenario() {
               onClick={() => selectTemplate("food")}
             >
               Food delivery
-              <small>Meal-time traffic peaks</small>
+              <small>Lunch &amp; dinner spikes (550 RPS)</small>
             </button>
 
             <button
@@ -262,14 +279,14 @@ export default function CreateScenario() {
               onClick={() => selectTemplate("custom")}
             >
               Custom traffic
-              <small>Start with zero traffic</small>
+              <small>Start from zero traffic</small>
             </button>
           </div>
 
           <div className="info-note">
             <Info size={17} />
-            Enter requests per second (RPS) for each hour.
-            All 24 values are editable.
+            Enter requests per second (RPS) for each hour (00:00 to 23:00). All 24 values are
+            editable.
           </div>
 
           <div className="traffic-grid">
@@ -282,10 +299,7 @@ export default function CreateScenario() {
                   step="any"
                   value={value}
                   onChange={(e) =>
-                    updateTraffic(
-                      index,
-                      e.target.value === "" ? "" : Number(e.target.value)
-                    )
+                    updateTraffic(index, e.target.value === "" ? "" : Number(e.target.value))
                   }
                   required
                 />
@@ -295,9 +309,7 @@ export default function CreateScenario() {
 
           <div className="traffic-summary">
             <span>Peak traffic</span>
-            <strong>
-              {Math.max(0, ...form.hourly_traffic.map(Number))} RPS
-            </strong>
+            <strong>{Math.max(0, ...form.hourly_traffic.map((v) => Number(v) || 0))} RPS</strong>
           </div>
         </section>
 
@@ -306,7 +318,7 @@ export default function CreateScenario() {
             <span className="section-number">03</span>
             <div>
               <h2>Storage and data transfer</h2>
-              <p>Specify your estimated monthly resource usage.</p>
+              <p>Specify your estimated monthly storage (₹2/GB) and egress (₹5/GB).</p>
             </div>
           </div>
 
@@ -318,9 +330,7 @@ export default function CreateScenario() {
                 min="0"
                 step="any"
                 value={form.storage_gb}
-                onChange={(e) =>
-                  updateField("storage_gb", e.target.value)
-                }
+                onChange={(e) => updateField("storage_gb", e.target.value)}
                 required
               />
             </label>
@@ -332,9 +342,7 @@ export default function CreateScenario() {
                 min="0"
                 step="any"
                 value={form.data_out_gb}
-                onChange={(e) =>
-                  updateField("data_out_gb", e.target.value)
-                }
+                onChange={(e) => updateField("data_out_gb", e.target.value)}
                 required
               />
             </label>
@@ -346,7 +354,7 @@ export default function CreateScenario() {
             <span className="section-number">04</span>
             <div>
               <h2>Special requirements</h2>
-              <p>Tell us about your infrastructure and data restrictions.</p>
+              <p>Tell us about OS control and campus data-location rules.</p>
             </div>
           </div>
 
@@ -354,15 +362,11 @@ export default function CreateScenario() {
             <input
               type="checkbox"
               checked={form.requires_os_control}
-              onChange={(e) =>
-                updateField("requires_os_control", e.target.checked)
-              }
+              onChange={(e) => updateField("requires_os_control", e.target.checked)}
             />
             <span>
               <strong>OS-level control required</strong>
-              <small>
-                My application needs control over the operating system.
-              </small>
+              <small>My application needs control over the operating system (leads to IaaS).</small>
             </span>
           </label>
 
@@ -370,41 +374,66 @@ export default function CreateScenario() {
             <input
               type="checkbox"
               checked={form.campus_data}
-              onChange={(e) =>
-                updateField("campus_data", e.target.checked)
-              }
+              onChange={(e) => updateField("campus_data", e.target.checked)}
             />
             <span>
               <strong>Data must stay on campus</strong>
               <small>
-                My workload has a campus data-location restriction.
+                My workload has a campus data-location restriction (leads to Private or Hybrid).
               </small>
             </span>
           </label>
         </section>
 
+        {preview && (
+          <section className="form-section">
+            <h2 style={{ marginTop: 0 }}>Instant Estimate Preview (via POST /api/estimate)</h2>
+            <div className="rec-grid">
+              <div className="rec-card">
+                <span>Recommended service</span>
+                <h3>{preview.recommendation.service_model}</h3>
+                <p>{preview.recommendation.service_reason}</p>
+              </div>
+              <div className="rec-card">
+                <span>Recommended deployment</span>
+                <h3>{preview.recommendation.deployment_model} Cloud</h3>
+                <p>{preview.recommendation.deployment_reason}</p>
+              </div>
+            </div>
+            <div className="parameter-grid">
+              {Object.entries(preview.costs.comparisons).map(([key, item]) => (
+                <div className="parameter-card" key={key}>
+                  <strong>{money(item.total)}</strong>
+                  <span>{key.replaceAll("_", " ").toUpperCase()}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {error && <div className="form-error">{error}</div>}
         {message && <div className="form-success">{message}</div>}
 
         <div className="form-actions">
-          <button
-            type="button"
-            className="cancel-button"
-            onClick={resetForm}
-          >
+          <button type="button" className="cancel-button" onClick={resetForm}>
             Clear form
           </button>
 
           <button
-            type="submit"
-            className="submit-button"
-            disabled={loading}
+            type="button"
+            className="secondary-action"
+            onClick={handlePreviewEstimate}
+            disabled={previewLoading}
           >
+            <Calculator size={17} />
+            {previewLoading ? "Calculating..." : "Preview estimate"}
+          </button>
+
+          <button type="submit" className="submit-button" disabled={loading}>
             <Save size={17} />
             {loading ? "Saving..." : "Save scenario"}
           </button>
         </div>
-
       </form>
     </div>
   );

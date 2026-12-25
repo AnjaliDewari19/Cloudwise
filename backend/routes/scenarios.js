@@ -1,9 +1,38 @@
-const generateRecommendation = require('../services/recommendation');
-const calculateCosts = require('../services/costTemp');
-const simulateElasticity = require('../services/elasticitySimulator');
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/db');
+const { TIME_CONSTANTS } = require('../config/cloudConfig');
+const generateRecommendation = require('../services/recommendation');
+const calculateCosts = require('../services/costTemp');
+const simulateElasticity = require('../services/elasticitySimulator');
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isValidUuid(id) {
+  return UUID_PATTERN.test(String(id || ''));
+}
+
+async function fetchScenarioById(id, res) {
+  if (!isValidUuid(id)) {
+    res.status(400).json({
+      success: false,
+      message: 'Invalid scenario ID format.'
+    });
+    return null;
+  }
+
+  const result = await pool.query('SELECT * FROM scenarios WHERE id = $1', [id]);
+  if (result.rows.length === 0) {
+    res.status(404).json({
+      success: false,
+      message: 'Scenario not found.'
+    });
+    return null;
+  }
+
+  return result.rows[0];
+}
 
 // POST: Save a new workload scenario
 router.post('/', async (req, res) => {
@@ -16,51 +45,46 @@ router.post('/', async (req, res) => {
       data_out_gb,
       requires_os_control,
       campus_data
-    } = req.body;
+    } = req.body || {};
 
-    // Validate required fields
+    const cleanName = typeof scenario_name === 'string' ? scenario_name.trim() : '';
+    const parsedUsers = Number(users);
+
     if (
-      !scenario_name ||
-      !Number.isInteger(users) ||
-      users <= 0 ||
+      !cleanName ||
+      cleanName.length > 100 ||
+      !Number.isInteger(parsedUsers) ||
+      parsedUsers <= 0 ||
       !Array.isArray(hourly_traffic) ||
-      hourly_traffic.length !== 24
+      hourly_traffic.length !== TIME_CONSTANTS.hours_per_day
     ) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid input. Provide a name, positive integer users, and exactly 24 traffic values.'
+        message:
+          'Invalid input. Provide a name (1–100 chars), positive integer users, and exactly 24 traffic values.'
       });
     }
 
-    // Validate traffic values
-    const validTraffic = hourly_traffic.every(
-      value => Number.isFinite(value) && value >= 0
+    const parsedTraffic = hourly_traffic.map((v) =>
+      v === '' || v === null || v === undefined ? NaN : Number(v)
     );
-
-    if (!validTraffic) {
+    if (!parsedTraffic.every((value) => Number.isFinite(value) && value >= 0)) {
       return res.status(400).json({
         success: false,
         message: 'Traffic values must be non-negative numbers.'
       });
     }
 
-    // Validate storage and data transfer
-    const storage = storage_gb ?? 0;
-    const dataOut = data_out_gb ?? 0;
+    const storage = Number(storage_gb ?? 0);
+    const dataOut = Number(data_out_gb ?? 0);
 
-    if (
-      !Number.isFinite(storage) ||
-      storage < 0 ||
-      !Number.isFinite(dataOut) ||
-      dataOut < 0
-    ) {
+    if (!Number.isFinite(storage) || storage < 0 || !Number.isFinite(dataOut) || dataOut < 0) {
       return res.status(400).json({
         success: false,
         message: 'Storage and data transfer must be non-negative numbers.'
       });
     }
 
-    // Save scenario in Neon PostgreSQL
     const result = await pool.query(
       `INSERT INTO scenarios
       (
@@ -75,13 +99,13 @@ router.post('/', async (req, res) => {
       VALUES ($1, $2, $3, $4, $5, $6, $7)
       RETURNING *`,
       [
-        scenario_name,
-        users,
-        JSON.stringify(hourly_traffic),
+        cleanName,
+        parsedUsers,
+        JSON.stringify(parsedTraffic),
         storage,
         dataOut,
-        requires_os_control ?? false,
-        campus_data ?? false
+        Boolean(requires_os_control),
+        Boolean(campus_data)
       ]
     );
 
@@ -90,10 +114,8 @@ router.post('/', async (req, res) => {
       message: 'Scenario saved successfully!',
       scenario: result.rows[0]
     });
-
   } catch (error) {
     console.error('Save scenario error:', error.message);
-
     res.status(500).json({
       success: false,
       message: 'Unable to save scenario.'
@@ -107,16 +129,13 @@ router.get('/', async (req, res) => {
     const result = await pool.query(
       'SELECT * FROM scenarios ORDER BY created_at DESC'
     );
-
     res.status(200).json({
       success: true,
       total: result.rows.length,
       scenarios: result.rows
     });
-
   } catch (error) {
-    console.error('Fetch scenarios error:', error);
-
+    console.error('Fetch scenarios error:', error.message);
     res.status(500).json({
       success: false,
       message: 'Unable to fetch scenarios.'
@@ -127,39 +146,15 @@ router.get('/', async (req, res) => {
 // GET: Retrieve one scenario by ID
 router.get('/:id', async (req, res) => {
   try {
-    const { id } = req.params;
-
-    // Validate UUID
-    const uuidPattern =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-    if (!uuidPattern.test(id)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid scenario ID.'
-      });
-    }
-
-    const result = await pool.query(
-      'SELECT * FROM scenarios WHERE id = $1',
-      [id]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: 'Scenario not found.'
-      });
-    }
+    const scenario = await fetchScenarioById(req.params.id, res);
+    if (!scenario) return;
 
     res.status(200).json({
       success: true,
-      scenario: result.rows[0]
+      scenario
     });
-
   } catch (error) {
     console.error('Fetch scenario error:', error.message);
-
     res.status(500).json({
       success: false,
       message: 'Unable to fetch scenario.'
@@ -167,35 +162,46 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// GET: Generate recommendation for a scenario
-router.get('/:id/recommendation', async (req, res) => {
+// GET: Full combined analysis for a scenario (single round-trip)
+router.get('/:id/analysis', async (req, res) => {
   try {
-    const { id } = req.params;
+    const scenario = await fetchScenarioById(req.params.id, res);
+    if (!scenario) return;
 
-    const result = await pool.query(
-      'SELECT * FROM scenarios WHERE id = $1',
-      [id]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: 'Scenario not found.'
-      });
-    }
-
-    const recommendation =
-      generateRecommendation(result.rows[0]);
+    const costs = calculateCosts(scenario);
+    const recommendation = generateRecommendation(scenario);
+    const elasticity = simulateElasticity(scenario);
 
     res.status(200).json({
       success: true,
-      scenario_id: id,
+      scenario,
+      recommendation,
+      costs,
+      elasticity
+    });
+  } catch (error) {
+    console.error('Analysis error:', error.message);
+    res.status(400).json({
+      success: false,
+      message: error.message || 'Unable to compute scenario analysis.'
+    });
+  }
+});
+
+// GET: Generate recommendation for a scenario
+router.get('/:id/recommendation', async (req, res) => {
+  try {
+    const scenario = await fetchScenarioById(req.params.id, res);
+    if (!scenario) return;
+
+    const recommendation = generateRecommendation(scenario);
+    res.status(200).json({
+      success: true,
+      scenario_id: scenario.id,
       recommendation
     });
-
   } catch (error) {
     console.error('Recommendation error:', error.message);
-
     res.status(500).json({
       success: false,
       message: 'Unable to generate recommendation.'
@@ -203,44 +209,20 @@ router.get('/:id/recommendation', async (req, res) => {
   }
 });
 
- // GET: Calculate monthly costs for a scenario
+// GET: Calculate monthly costs for a scenario
 router.get('/:id/cost', async (req, res) => {
   try {
-    const { id } = req.params;
+    const scenario = await fetchScenarioById(req.params.id, res);
+    if (!scenario) return;
 
-    const uuidPattern =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-    if (!uuidPattern.test(id)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid scenario ID.'
-      });
-    }
-
-    const result = await pool.query(
-      'SELECT * FROM scenarios WHERE id = $1',
-      [id]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: 'Scenario not found.'
-      });
-    }
-
-    const costs = calculateCosts(result.rows[0]);
-
+    const costs = calculateCosts(scenario);
     res.status(200).json({
       success: true,
-      scenario_id: id,
+      scenario_id: scenario.id,
       costs
     });
-
   } catch (error) {
     console.error('Cost calculation error:', error.message);
-
     res.status(400).json({
       success: false,
       message: error.message
@@ -248,16 +230,42 @@ router.get('/:id/cost', async (req, res) => {
   }
 });
 
-// GET elasticity simulation for a scenario
+// GET: Elasticity simulation for a scenario
 router.get('/:id/elasticity', async (req, res) => {
   try {
+    const scenario = await fetchScenarioById(req.params.id, res);
+    if (!scenario) return;
+
+    const elasticity = simulateElasticity(scenario);
+    res.status(200).json({
+      success: true,
+      scenario_id: scenario.id,
+      elasticity
+    });
+  } catch (error) {
+    console.error('Elasticity simulation error:', error.message);
+    res.status(400).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
+
+// DELETE: Remove a scenario by ID
+router.delete('/:id', async (req, res) => {
+  try {
     const { id } = req.params;
+    if (!isValidUuid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid scenario ID format.'
+      });
+    }
 
     const result = await pool.query(
-      'SELECT * FROM scenarios WHERE id = $1',
+      'DELETE FROM scenarios WHERE id = $1 RETURNING id',
       [id]
     );
-
     if (result.rows.length === 0) {
       return res.status(404).json({
         success: false,
@@ -265,22 +273,16 @@ router.get('/:id/elasticity', async (req, res) => {
       });
     }
 
-    const scenario = result.rows[0];
-
-    const elasticity = simulateElasticity(scenario);
-
-    res.json({
+    res.status(200).json({
       success: true,
-      scenario_id: scenario.id,
-      elasticity
+      message: 'Scenario deleted successfully.',
+      deleted_id: id
     });
-
   } catch (error) {
-    console.error('Elasticity simulation error:', error.message);
-
-    res.status(400).json({
+    console.error('Delete scenario error:', error.message);
+    res.status(500).json({
       success: false,
-      message: error.message
+      message: 'Unable to delete scenario.'
     });
   }
 });

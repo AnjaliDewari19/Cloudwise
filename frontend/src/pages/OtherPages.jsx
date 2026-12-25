@@ -1,6 +1,14 @@
-import { API } from "../config/api";
-
 import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { Bar } from "react-chartjs-2";
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  Tooltip,
+  Legend
+} from "chart.js";
 import {
   RefreshCw,
   Eye,
@@ -11,12 +19,15 @@ import {
   Info,
   CheckCircle2,
   AlertCircle,
-  Share2
+  Share2,
+  Trash2,
+  Copy,
+  Check
 } from "lucide-react";
-import { Link } from "react-router-dom";
-
+import { API_ROOT } from "../config/api";
 import "../styles/OtherPages.css";
 
+ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
 function formatINR(value) {
   return new Intl.NumberFormat("en-IN", {
@@ -58,6 +69,9 @@ function PageMessage({ error, loading, onRetry }) {
 // --------------------------------------------------
 
 export function Scenarios() {
+  const location = useLocation();
+  const highlightId = location.state?.newScenarioId;
+
   const [scenarios, setScenarios] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -65,19 +79,17 @@ export function Scenarios() {
   const [costs, setCosts] = useState(null);
   const [costLoading, setCostLoading] = useState(false);
   const [costError, setCostError] = useState("");
+  const [copiedId, setCopiedId] = useState("");
 
   async function loadScenarios() {
     try {
       setLoading(true);
       setError("");
-
-      const response = await fetch(`${API}/scenarios`);
+      const response = await fetch(`${API_ROOT}/scenarios`);
       const result = await response.json();
-
       if (!response.ok || !result.success) {
         throw new Error(result.message || "Could not load scenarios.");
       }
-
       setScenarios(result.scenarios || []);
     } catch (err) {
       setError(err.message || "Unable to connect to backend.");
@@ -87,39 +99,75 @@ export function Scenarios() {
   }
 
   useEffect(() => {
-    loadScenarios();
+    let cancelled = false;
+    async function init() {
+      try {
+        const response = await fetch(`${API_ROOT}/scenarios`);
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Could not load scenarios.");
+        }
+        if (!cancelled) setScenarios(result.scenarios || []);
+      } catch (err) {
+        if (!cancelled) setError(err.message || "Unable to connect to backend.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    init();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function viewCosts(scenario) {
     const id = getScenarioId(scenario);
-
-    if (!id) {
-      setCostError("Scenario ID is missing.");
-      return;
-    }
-
     try {
       setSelected(scenario);
       setCosts(null);
       setCostError("");
       setCostLoading(true);
 
-      const response = await fetch(
-        `${API}/scenarios/${id}/cost`
-      );
-
+      const response = await fetch(`${API_ROOT}/scenarios/${id}/cost`);
       const result = await response.json();
-
       if (!response.ok || !result.success) {
         throw new Error(result.message || "Could not load costs.");
       }
-
       setCosts(result.costs);
     } catch (err) {
       setCostError(err.message);
     } finally {
       setCostLoading(false);
     }
+  }
+
+  async function handleDelete(scenario) {
+    const id = getScenarioId(scenario);
+    if (!window.confirm(`Delete scenario "${scenario.scenario_name}"?`)) return;
+    try {
+      const response = await fetch(`${API_ROOT}/scenarios/${id}`, {
+        method: "DELETE"
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Could not delete scenario.");
+      }
+      setScenarios((prev) => prev.filter((item) => getScenarioId(item) !== id));
+      if (selected && getScenarioId(selected) === id) {
+        setSelected(null);
+        setCosts(null);
+      }
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function copyLink(id) {
+    const url = `${window.location.origin}/scenario/${id}`;
+    navigator.clipboard?.writeText(url).then(() => {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(""), 1800);
+    });
   }
 
   return (
@@ -129,14 +177,19 @@ export function Scenarios() {
           <p className="eyebrow">WORKLOAD LIBRARY</p>
           <h1>Saved Scenarios</h1>
           <p className="subheading">
-            Browse your saved workloads and view their cloud cost estimates.
+            Every scenario is stored in Neon PostgreSQL with its own shareable /scenario/&#123;id&#125; link.
           </p>
         </div>
 
-        <button className="secondary-action" onClick={loadScenarios}>
-          <RefreshCw size={16} />
-          Refresh
-        </button>
+        <div className="action-row">
+          <Link className="primary-action" to="/create-scenario">
+            New scenario
+          </Link>
+          <button className="secondary-action" onClick={loadScenarios}>
+            <RefreshCw size={16} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       <div className="scenario-count-card">
@@ -149,115 +202,116 @@ export function Scenarios() {
         </div>
       </div>
 
-      <PageMessage
-        loading={loading}
-        error={error}
-        onRetry={loadScenarios}
-      />
+      <PageMessage loading={loading} error={error} onRetry={loadScenarios} />
 
       {!loading && !error && scenarios.length === 0 && (
         <div className="empty-state">
           <Database size={35} />
           <h3>No scenarios saved yet</h3>
           <p>Create your first workload scenario to see it here.</p>
+          <Link to="/create-scenario">Create scenario</Link>
         </div>
       )}
 
       <div className="scenario-list">
-        {scenarios.map((scenario) => (
-          <article
-            className="scenario-card"
-            key={getScenarioId(scenario)}
-          >
-            <div className="scenario-card-top">
-              <div>
-                <span className="scenario-label">WORKLOAD</span>
-                <h3>{scenario.scenario_name}</h3>
-                <p>
-                  Created{" "}
-                  {scenario.created_at
-                    ? new Date(scenario.created_at).toLocaleDateString()
-                    : "Date unavailable"}
-                </p>
+        {scenarios.map((scenario) => {
+          const id = getScenarioId(scenario);
+          const isNew = highlightId && String(id) === String(highlightId);
+          return (
+            <article className={`scenario-card ${isNew ? "highlight-new" : ""}`} key={id}>
+              <div className="scenario-card-top">
+                <div>
+                  <span className="scenario-label">
+                    {isNew ? "JUST SAVED" : "WORKLOAD"}
+                  </span>
+                  <h3>{scenario.scenario_name}</h3>
+                  <p>
+                    Created{" "}
+                    {scenario.created_at
+                      ? new Date(scenario.created_at).toLocaleDateString()
+                      : "Date unavailable"}
+                  </p>
+                </div>
+
+                <div className="scenario-actions">
+                  <button className="view-button" onClick={() => viewCosts(scenario)}>
+                    <Eye size={15} />
+                    Costs
+                  </button>
+                  <button className="view-button" onClick={() => copyLink(id)}>
+                    {copiedId === id ? <Check size={15} /> : <Copy size={15} />}
+                    {copiedId === id ? "Copied" : "Copy link"}
+                  </button>
+                  <Link className="view-button scenario-share-link" to={`/scenario/${id}`}>
+                    <Share2 size={15} />
+                    Report
+                  </Link>
+                  <button
+                    className="danger-button"
+                    onClick={() => handleDelete(scenario)}
+                    aria-label="Delete scenario"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
               </div>
 
-              <div className="scenario-actions">
-                <button
-                  className="view-button"
-                  onClick={() => viewCosts(scenario)}
-                >
-                  <Eye size={16} />
-                  View costs
-                </button>
-                <Link className="view-button scenario-share-link" to={`/scenario/${getScenarioId(scenario)}`}>
-                  <Share2 size={15} />
-                  Share view
-                </Link>
-              </div>
-            </div>
-
-            <div className="scenario-meta">
-              <div>
-                <Users size={16} />
-                <span>{scenario.users} users</span>
-              </div>
-
-              <div>
-                <HardDrive size={16} />
-                <span>{scenario.storage_gb} GB storage</span>
+              <div className="scenario-meta">
+                <div>
+                  <Users size={16} />
+                  <span>{scenario.users} users</span>
+                </div>
+                <div>
+                  <HardDrive size={16} />
+                  <span>{scenario.storage_gb} GB storage</span>
+                </div>
+                <div>
+                  <span>Data out</span>
+                  <strong>{scenario.data_out_gb} GB</strong>
+                </div>
+                <div>
+                  <span>Peak</span>
+                  <strong>
+                    {Math.max(0, ...(scenario.hourly_traffic || []).map(Number))} RPS
+                  </strong>
+                </div>
               </div>
 
-              <div>
-                <span>Peak traffic</span>
-                <strong>
-                  {Math.max(
-                    0,
-                    ...(scenario.hourly_traffic || []).map(Number)
-                  )} RPS
-                </strong>
+              <div className="scenario-card-footer">
+                <span className={`pill-tag ${scenario.campus_data ? "amber" : "green"}`}>
+                  Campus data: {scenario.campus_data ? "Yes" : "No"}
+                </span>
+                <span className={`pill-tag ${scenario.requires_os_control ? "amber" : ""}`}>
+                  OS control: {scenario.requires_os_control ? "Yes" : "No"}
+                </span>
               </div>
-            </div>
 
-            <div className="scenario-card-footer">
-              <span>
-                Campus data: {scenario.campus_data ? "Yes" : "No"}
-              </span>
-              <span>
-                OS control: {scenario.requires_os_control ? "Yes" : "No"}
-              </span>
-            </div>
-
-            {selected &&
-              getScenarioId(selected) === getScenarioId(scenario) && (
+              {selected && getScenarioId(selected) === id && (
                 <div className="inline-cost-panel">
                   {costLoading && <p>Loading cost comparison...</p>}
-
-                  {costError && (
-                    <p className="inline-error">{costError}</p>
-                  )}
-
+                  {costError && <p className="inline-error">{costError}</p>}
                   {costs && (
                     <>
-                      <h4>Monthly cost comparison</h4>
-
+                      <h4>Monthly cost breakdown</h4>
                       <div className="mini-cost-grid">
-                        {Object.entries(costs.comparisons || {}).map(
-                          ([key, item]) => (
-                            <div className="mini-cost" key={key}>
-                              <span>
-                                {key.replaceAll("_", " ").toUpperCase()}
-                              </span>
-                              <strong>{formatINR(item.total)}</strong>
-                            </div>
-                          )
-                        )}
+                        {Object.entries(costs.comparisons || {}).map(([key, item]) => (
+                          <div className="mini-cost" key={key}>
+                            <span>{key.replaceAll("_", " ").toUpperCase()}</span>
+                            <strong>{formatINR(item.total)}</strong>
+                            <small>
+                              C: {formatINR(item.compute)} · S: {formatINR(item.storage)} · T:{" "}
+                              {formatINR(item.data_transfer)}
+                            </small>
+                          </div>
+                        ))}
                       </div>
                     </>
                   )}
                 </div>
               )}
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </div>
     </div>
   );
@@ -280,17 +334,14 @@ export function Compare() {
     try {
       setLoading(true);
       setError("");
-
-      const response = await fetch(`${API}/scenarios`);
+      const response = await fetch(`${API_ROOT}/scenarios`);
       const result = await response.json();
-
       if (!response.ok || !result.success) {
         throw new Error(result.message || "Could not load scenarios.");
       }
 
       const list = result.scenarios || [];
       setScenarios(list);
-
       if (list.length >= 2) {
         setFirstId(String(getScenarioId(list[0])));
         setSecondId(String(getScenarioId(list[1])));
@@ -303,7 +354,31 @@ export function Compare() {
   }
 
   useEffect(() => {
-    loadScenarios();
+    let cancelled = false;
+    async function init() {
+      try {
+        const response = await fetch(`${API_ROOT}/scenarios`);
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Could not load scenarios.");
+        }
+        const list = result.scenarios || [];
+        if (cancelled) return;
+        setScenarios(list);
+        if (list.length >= 2) {
+          setFirstId(String(getScenarioId(list[0])));
+          setSecondId(String(getScenarioId(list[1])));
+        }
+      } catch (err) {
+        if (!cancelled) setError(err.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    init();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function handleCompare() {
@@ -311,7 +386,6 @@ export function Compare() {
       setError("Please select two scenarios.");
       return;
     }
-
     if (firstId === secondId) {
       setError("Please select two different scenarios.");
       return;
@@ -322,28 +396,23 @@ export function Compare() {
       setError("");
       setComparison(null);
 
-      const [firstResponse, secondResponse] = await Promise.all([
-        fetch(`${API}/scenarios/${firstId}/cost`),
-        fetch(`${API}/scenarios/${secondId}/cost`)
+      const [firstRes, secondRes] = await Promise.all([
+        fetch(`${API_ROOT}/scenarios/${firstId}/analysis`),
+        fetch(`${API_ROOT}/scenarios/${secondId}/analysis`)
+      ]);
+      const [firstData, secondData] = await Promise.all([
+        firstRes.json(),
+        secondRes.json()
       ]);
 
-      const [firstResult, secondResult] = await Promise.all([
-        firstResponse.json(),
-        secondResponse.json()
-      ]);
-
-      if (!firstResponse.ok || !firstResult.success) {
-        throw new Error(firstResult.message || "First scenario failed.");
+      if (!firstRes.ok || !firstData.success) {
+        throw new Error(firstData.message || "First scenario failed.");
+      }
+      if (!secondRes.ok || !secondData.success) {
+        throw new Error(secondData.message || "Second scenario failed.");
       }
 
-      if (!secondResponse.ok || !secondResult.success) {
-        throw new Error(secondResult.message || "Second scenario failed.");
-      }
-
-      setComparison({
-        first: firstResult.costs,
-        second: secondResult.costs
-      });
+      setComparison({ first: firstData, second: secondData });
     } catch (err) {
       setError(err.message || "Comparison failed.");
     } finally {
@@ -351,13 +420,8 @@ export function Compare() {
     }
   }
 
-  const firstScenario = scenarios.find(
-    (item) => String(getScenarioId(item)) === firstId
-  );
-
-  const secondScenario = scenarios.find(
-    (item) => String(getScenarioId(item)) === secondId
-  );
+  const firstScenario = scenarios.find((item) => String(getScenarioId(item)) === firstId);
+  const secondScenario = scenarios.find((item) => String(getScenarioId(item)) === secondId);
 
   const comparisonRows = [
     ["On-demand IaaS", "on_demand_iaas"],
@@ -367,14 +431,34 @@ export function Compare() {
     ["On-premise", "on_premise"]
   ];
 
+  const chartData = comparison
+    ? {
+        labels: comparisonRows.map(([label]) => label),
+        datasets: [
+          {
+            label: firstScenario?.scenario_name || "Scenario A",
+            data: comparisonRows.map(([, key]) => comparison.first.costs.comparisons[key].total),
+            backgroundColor: "#173d32",
+            borderRadius: 5
+          },
+          {
+            label: secondScenario?.scenario_name || "Scenario B",
+            data: comparisonRows.map(([, key]) => comparison.second.costs.comparisons[key].total),
+            backgroundColor: "#d5a044",
+            borderRadius: 5
+          }
+        ]
+      }
+    : null;
+
   return (
     <div className="other-page">
       <div className="other-page-heading">
         <div>
-          <p className="eyebrow">COST ANALYSIS</p>
+          <p className="eyebrow">SIDE-BY-SIDE ANALYSIS</p>
           <h1>Compare Scenarios</h1>
           <p className="subheading">
-            Compare monthly cloud costs for two saved workloads.
+            Compare recommendations, elasticity metrics, and monthly costs for any two saved workloads.
           </p>
         </div>
       </div>
@@ -389,9 +473,8 @@ export function Compare() {
         <div className="empty-state">
           <ArrowLeftRight size={35} />
           <h3>Two scenarios are required</h3>
-          <p>
-            Save at least two different scenarios before comparing costs.
-          </p>
+          <p>Save at least two different scenarios before comparing them side-by-side.</p>
+          <Link to="/create-scenario">Create scenario</Link>
         </div>
       )}
 
@@ -408,10 +491,7 @@ export function Compare() {
                 }}
               >
                 {scenarios.map((item) => (
-                  <option
-                    key={getScenarioId(item)}
-                    value={getScenarioId(item)}
-                  >
+                  <option key={getScenarioId(item)} value={getScenarioId(item)}>
                     {item.scenario_name}
                   </option>
                 ))}
@@ -430,21 +510,14 @@ export function Compare() {
                 }}
               >
                 {scenarios.map((item) => (
-                  <option
-                    key={getScenarioId(item)}
-                    value={getScenarioId(item)}
-                  >
+                  <option key={getScenarioId(item)} value={getScenarioId(item)}>
                     {item.scenario_name}
                   </option>
                 ))}
               </select>
             </div>
 
-            <button
-              className="primary-action"
-              onClick={handleCompare}
-              disabled={comparing}
-            >
+            <button className="primary-action" onClick={handleCompare} disabled={comparing}>
               <ArrowLeftRight size={17} />
               {comparing ? "Comparing..." : "Compare now"}
             </button>
@@ -457,64 +530,121 @@ export function Compare() {
               <div>
                 <span>FIRST WORKLOAD</span>
                 <h3>{firstScenario.scenario_name}</h3>
-                <p>{firstScenario.users} users</p>
+                <p>
+                  {firstScenario.users} users · {firstScenario.storage_gb} GB storage ·{" "}
+                  {firstScenario.data_out_gb} GB egress
+                </p>
               </div>
-
               <div>
                 <span>SECOND WORKLOAD</span>
                 <h3>{secondScenario.scenario_name}</h3>
-                <p>{secondScenario.users} users</p>
+                <p>
+                  {secondScenario.users} users · {secondScenario.storage_gb} GB storage ·{" "}
+                  {secondScenario.data_out_gb} GB egress
+                </p>
               </div>
             </div>
           )}
 
           {comparison && (
-            <div className="comparison-results">
-              <h2>Monthly cost comparison</h2>
-              <p className="subheading">
-                All values include compute, storage and data transfer.
-              </p>
-
-              <div className="comparison-table-wrapper">
-                <table className="comparison-table">
-                  <thead>
-                    <tr>
-                      <th>Cloud option</th>
-                      <th>{firstScenario?.scenario_name}</th>
-                      <th>{secondScenario?.scenario_name}</th>
-                      <th>Lower cost</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {comparisonRows.map(([label, key]) => {
-                      const firstTotal =
-                        comparison.first.comparisons[key].total;
-
-                      const secondTotal =
-                        comparison.second.comparisons[key].total;
-
-                      return (
-                        <tr key={key}>
-                          <td>{label}</td>
-                          <td>{formatINR(firstTotal)}</td>
-                          <td>{formatINR(secondTotal)}</td>
-                          <td>
-                            <span className="winner-label">
-                              {firstTotal === secondTotal
-                                ? "Equal"
-                                : firstTotal < secondTotal
-                                  ? firstScenario?.scenario_name
-                                  : secondScenario?.scenario_name}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+            <>
+              <div className="comparison-results">
+                <h2>Monthly cost comparison chart</h2>
+                <div className="chart-box">
+                  <Bar
+                    data={chartData}
+                    options={{
+                      responsive: true,
+                      maintainAspectRatio: false,
+                      plugins: { legend: { position: "bottom" } },
+                      scales: {
+                        x: { grid: { display: false } },
+                        y: { beginAtZero: true, grid: { color: "#eceae4" } }
+                      }
+                    }}
+                  />
+                </div>
               </div>
-            </div>
+
+              <div className="comparison-results">
+                <h2>Cost &amp; architecture matrix</h2>
+                <div className="comparison-table-wrapper">
+                  <table className="comparison-table">
+                    <thead>
+                      <tr>
+                        <th>Metric / Cloud option</th>
+                        <th>{firstScenario?.scenario_name}</th>
+                        <th>{secondScenario?.scenario_name}</th>
+                        <th>Lower cost</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>Recommended service</td>
+                        <td>{comparison.first.recommendation.service_model}</td>
+                        <td>{comparison.second.recommendation.service_model}</td>
+                        <td>—</td>
+                      </tr>
+                      <tr>
+                        <td>Recommended deployment</td>
+                        <td>{comparison.first.recommendation.deployment_model}</td>
+                        <td>{comparison.second.recommendation.deployment_model}</td>
+                        <td>—</td>
+                      </tr>
+                      <tr>
+                        <td>Over-provisioning waste</td>
+                        <td>
+                          {comparison.first.elasticity.summary.over_provisioning_waste_percent}%
+                        </td>
+                        <td>
+                          {comparison.second.elasticity.summary.over_provisioning_waste_percent}%
+                        </td>
+                        <td>—</td>
+                      </tr>
+                      <tr>
+                        <td>SLA breach hours</td>
+                        <td>{comparison.first.elasticity.summary.sla_breach_hours}</td>
+                        <td>{comparison.second.elasticity.summary.sla_breach_hours}</td>
+                        <td>—</td>
+                      </tr>
+                      {comparisonRows.map(([label, key]) => {
+                        const firstTotal = comparison.first.costs.comparisons[key].total;
+                        const secondTotal = comparison.second.costs.comparisons[key].total;
+                        return (
+                          <tr key={key}>
+                            <td>{label}</td>
+                            <td>{formatINR(firstTotal)}</td>
+                            <td>{formatINR(secondTotal)}</td>
+                            <td>
+                              <span className="winner-label">
+                                {firstTotal === secondTotal
+                                  ? "Equal"
+                                  : firstTotal < secondTotal
+                                    ? firstScenario?.scenario_name
+                                    : secondScenario?.scenario_name}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      <tr className="row-highlight">
+                        <td>Mixed Plan (IaaS)</td>
+                        <td>{formatINR(comparison.first.costs.mixed_plan.total)}</td>
+                        <td>{formatINR(comparison.second.costs.mixed_plan.total)}</td>
+                        <td>
+                          <span className="winner-label">
+                            {comparison.first.costs.mixed_plan.total <
+                            comparison.second.costs.mixed_plan.total
+                              ? firstScenario?.scenario_name
+                              : secondScenario?.scenario_name}
+                          </span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
           )}
         </>
       )}
@@ -529,65 +659,65 @@ export function Compare() {
 export function HowWeDecide() {
   const serviceRules = [
     {
-      title: "IaaS",
+      title: "1. IaaS (OS Control Required)",
       description:
-        "Recommended when OS-level control is required. It provides control over virtual machines, operating systems and infrastructure."
+        "If OS-level control is required, CloudWise recommends IaaS so your team has full control over virtual machines, operating systems, and runtime configuration."
     },
     {
-      title: "PaaS",
+      title: "2. SaaS (Small Team, Lowest Cost)",
       description:
-        "Recommended when OS-level control is not required and the user wants a managed application platform."
+        "Else if user count is 50 or fewer AND the monthly SaaS subscription (₹150/user) is cheaper than or equal to PaaS, CloudWise recommends SaaS to eliminate operational overhead."
     },
     {
-      title: "SaaS",
+      title: "3. PaaS (Default Managed Scaling)",
       description:
-        "A managed software subscription option. Its monthly estimate is calculated using the number of users and the ₹150 per-user rate."
+        "Otherwise CloudWise recommends PaaS so your startup gets a managed platform with automatic instance-by-instance elastic scaling."
     }
   ];
 
   const deploymentRules = [
     {
-      title: "Private cloud",
+      title: "1. Hybrid Cloud (Campus Data + Burst)",
       description:
-        "Recommended when data must stay on campus or the workload has a strict location restriction."
+        "If data must stay on campus AND peak traffic exceeds a single on-premise server's effective capacity (280 RPS at 70% utilisation) OR monthly data out exceeds 500 GB, CloudWise recommends Hybrid cloud."
     },
     {
-      title: "Public cloud",
+      title: "2. Private Cloud (Campus Data Only)",
       description:
-        "Suitable when no campus data restriction is specified and shared cloud infrastructure is acceptable."
+        "Else if data must stay on campus and fits inside a single on-premise server's effective capacity (≤ 280 RPS), CloudWise recommends Private cloud."
     },
     {
-      title: "Hybrid cloud",
+      title: "3. Public Cloud (Elastic Pay-As-You-Go)",
       description:
-        "Combines private infrastructure for restricted data with public cloud resources for other workloads."
+        "Otherwise CloudWise recommends Public cloud for on-demand elasticity, measured service, and pay-as-you-go economics."
     },
     {
-      title: "Community cloud",
+      title: "4. Community Cloud (Alternative)",
       description:
-        "Shared infrastructure for organisations with common security, policy or compliance requirements."
+        "Shared infrastructure across organisations with common governance or compliance requirements (for example, a university consortium)."
     }
   ];
 
   const rates = [
-    ["IaaS VM Small", "100 RPS", "₹4/hour"],
-    ["IaaS VM Medium", "200 RPS", "₹8/hour"],
-    ["IaaS VM Large", "400 RPS", "₹16/hour"],
-    ["Reserved IaaS", "Same VM capacities", "40% discount"],
-    ["PaaS instance", "150 RPS", "₹6/hour"],
-    ["SaaS", "Unlimited capacity", "₹150/user/month"],
-    ["On-premise server", "400 RPS", "₹2,40,000 / 36 months + ₹3,000/month"],
-    ["Storage", "Per GB", "₹2/GB-month"],
-    ["Data transfer out", "Per GB", "₹5/GB"]
+    ["IaaS VM Small (2 vCPU, 4 GB)", "100 req/s", "₹4 / hour"],
+    ["IaaS VM Medium (4 vCPU, 8 GB)", "200 req/s", "₹8 / hour"],
+    ["IaaS VM Large (8 vCPU, 16 GB)", "400 req/s", "₹16 / hour"],
+    ["Reserved IaaS (any size)", "Same as on-demand", "40% off, all 720 hours"],
+    ["PaaS app instance", "150 req/s", "₹6 / hour (1 instance step)"],
+    ["SaaS subscription", "Unlimited", "₹150 / user / month"],
+    ["On-premise server (= VM Large)", "400 req/s", "₹2,40,000 / 36 mos + ₹3,000/mo"],
+    ["Storage", "Per GB", "₹2 / GB-month"],
+    ["Data transfer out", "Per GB", "₹5 / GB"]
   ];
 
   return (
     <div className="other-page">
       <div className="other-page-heading">
         <div>
-          <p className="eyebrow">TRANSPARENCY & DOCUMENTATION</p>
+          <p className="eyebrow">TRANSPARENCY &amp; DOCUMENTATION</p>
           <h1>How We Decide</h1>
           <p className="subheading">
-            Understand the rules, assumptions and pricing behind CloudWise.
+            Every recommendation rule, system parameter, and ABES Cloud rate used by CloudWise.
           </p>
         </div>
       </div>
@@ -595,22 +725,17 @@ export function HowWeDecide() {
       <div className="decision-intro">
         <Info size={21} />
         <div>
-          <strong>Our recommendations are rule-based.</strong>
+          <strong>100% deterministic rule-based engine.</strong>
           <p>
-            CloudWise uses the workload information provided by the user.
-            It applies documented decision rules and the official fictional
-            ABES Cloud rate card to estimate costs.
+            Every rule executed by the backend (<code>backend/services/recommendation.js</code>) is
+            documented here, and all pricing constants live in one file (
+            <code>backend/config/cloudConfig.js</code>).
           </p>
         </div>
       </div>
 
       <section className="decision-section">
-        <h2>01. Service model selection</h2>
-        <p className="section-description">
-          The service model describes how much infrastructure management
-          responsibility the user needs.
-        </p>
-
+        <h2>01. Service model rules</h2>
         <div className="decision-grid">
           {serviceRules.map((rule) => (
             <article className="decision-card" key={rule.title}>
@@ -623,12 +748,7 @@ export function HowWeDecide() {
       </section>
 
       <section className="decision-section">
-        <h2>02. Deployment model selection</h2>
-        <p className="section-description">
-          The deployment model describes where and how cloud infrastructure
-          is made available.
-        </p>
-
+        <h2>02. Deployment model rules</h2>
         <div className="decision-grid">
           {deploymentRules.map((rule) => (
             <article className="decision-card" key={rule.title}>
@@ -641,8 +761,7 @@ export function HowWeDecide() {
       </section>
 
       <section className="decision-section">
-        <h2>03. System parameters</h2>
-
+        <h2>03. System parameters (single config file)</h2>
         <div className="parameter-grid">
           <div className="parameter-card">
             <strong>70%</strong>
@@ -650,7 +769,7 @@ export function HowWeDecide() {
           </div>
           <div className="parameter-card">
             <strong>1</strong>
-            <span>Minimum instance per hour</span>
+            <span>Minimum instances / hour</span>
           </div>
           <div className="parameter-card">
             <strong>1 hour</strong>
@@ -661,25 +780,21 @@ export function HowWeDecide() {
             <span>Hours per billing month</span>
           </div>
         </div>
-
         <div className="decision-note">
-          Required instances = ceiling of traffic divided by
-          (instance capacity × 70%), with at least one instance.
-          New instances become available from the next hour.
+          <strong>Instance formula:</strong>{" "}
+          <code>instances = max(1, ceil(requests_per_second / (capacity × 0.70)))</code>. When
+          demand increases, new instances only begin serving traffic from the following hour,
+          creating measurable SLA breach hours during sudden spikes.
         </div>
       </section>
 
       <section className="decision-section">
-        <h2>04. Official rate card</h2>
-        <p className="section-description">
-          All cost estimates use the fictional ABES Cloud pricing.
-        </p>
-
+        <h2>04. Official ABES Cloud rate card (fictional)</h2>
         <div className="comparison-table-wrapper">
           <table className="comparison-table">
             <thead>
               <tr>
-                <th>Resource</th>
+                <th>Option</th>
                 <th>Capacity</th>
                 <th>Price</th>
               </tr>
@@ -698,15 +813,21 @@ export function HowWeDecide() {
       </section>
 
       <section className="decision-section">
-        <h2>05. Cost calculation assumptions</h2>
-
+        <h2>05. Bonus models &amp; cost assumptions</h2>
         <ul className="assumption-list">
-          <li>One month is treated as 30 days or 720 hours.</li>
-          <li>Storage and data transfer are added separately to compute cost.</li>
-          <li>Reserved IaaS receives a 40% discount and is charged for all 720 hours.</li>
-          <li>SaaS is estimated at ₹150 per user per month.</li>
-          <li>On-premise server cost is amortised over 36 months, plus monthly upkeep.</li>
-          <li>The entered 24-hour traffic curve is treated as a repeating daily pattern for monthly estimates.</li>
+          <li>One billing month is 30 days (720 hours). The 24-hour curve repeats daily.</li>
+          <li>Compute, storage (₹2/GB-mo), and data transfer out (₹5/GB) are reported separately.</li>
+          <li>Reserved IaaS applies a 40% discount and charges all 720 hours of the month.</li>
+          <li>
+            <strong>Mixed Plan:</strong> evaluates every VM family (Small, Medium, Large) and every
+            reserved base count from 0 to peak to minimise total monthly cost (reserved base +
+            on-demand peak bursts).
+          </li>
+          <li>
+            <strong>Break-Even Analysis:</strong> compares cumulative on-premise spend (upfront
+            ₹2,40,000 per required server + recurring ₹3,000/mo upkeep + storage + transfer) against
+            monthly cloud options over 60 months.
+          </li>
         </ul>
       </section>
     </div>

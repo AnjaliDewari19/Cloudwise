@@ -1,71 +1,91 @@
-const TARGET_UTILIZATION = 0.70;
-const MIN_INSTANCES = 1;
-const SCALE_UP_DELAY_HOURS = 1;
-
-const PAAS_CAPACITY = 150;
-const PAAS_PRICE_PER_HOUR = 6;
-
-const HOURS_PER_DAY = 24;
-const DAYS_PER_MONTH = 30;
-
-function getRequiredInstances(requests) {
-  return Math.max(
-    MIN_INSTANCES,
-    Math.ceil(requests / (PAAS_CAPACITY * TARGET_UTILIZATION))
-  );
-}
+const {
+  SYSTEM_PARAMETERS,
+  TIME_CONSTANTS,
+  RATE_CARD,
+  calculateRequiredInstances
+} = require('../config/cloudConfig');
 
 function simulateElasticity(workload) {
-  const { hourly_traffic } = workload;
+  const { hourly_traffic } = workload || {};
+  const { hours_per_day, days_per_month } = TIME_CONSTANTS;
+  const { capacity_rps: paasCapacity, price_per_hour: paasPrice } = RATE_CARD.paas;
+  const {
+    target_utilization: targetUtilization,
+    minimum_instances: minInstances,
+    scale_up_delay_hours: scaleUpDelayHours
+  } = SYSTEM_PARAMETERS;
 
   // Validate the 24-hour traffic curve.
   if (
     !Array.isArray(hourly_traffic) ||
-    hourly_traffic.length !== HOURS_PER_DAY ||
+    hourly_traffic.length !== hours_per_day ||
     !hourly_traffic.every(
-      value => Number.isFinite(Number(value)) && Number(value) >= 0
+      (value) =>
+        value !== '' &&
+        value !== null &&
+        value !== undefined &&
+        Number.isFinite(Number(value)) &&
+        Number(value) >= 0
     )
   ) {
-    throw new Error('Invalid hourly traffic data.');
+    throw new Error(
+      `Invalid hourly traffic data. Provide exactly ${hours_per_day} non-negative numbers.`
+    );
   }
 
   const traffic = hourly_traffic.map(Number);
 
-  // Calculate how many instances are required in each hour.
-  const requiredInstances = traffic.map(getRequiredInstances);
+  // Required instances each hour (no delay applied yet)
+  const requiredInstances = traffic.map((requests) =>
+    calculateRequiredInstances(requests, paasCapacity)
+  );
 
   const peakInstances = Math.max(...requiredInstances);
 
-  // Calculate available instances, considering the 1-hour delay.
-  let previousRequiredInstances = MIN_INSTANCES;
+  // Track scale-up delay using a sliding queue of previous required counts.
+  // With scale_up_delay_hours = 1, a scale-up requested in hour t-1 takes effect in hour t.
+  let runningInstances = minInstances;
 
-    const hourlyResults = traffic.map((requests, hour) => {
-        const required = requiredInstances[hour];
+  const hourlyResults = traffic.map((requests, hour) => {
+    const required = requiredInstances[hour];
 
-  // Scale up takes one hour; scale down is immediate.
-    const availableInstances =
-        required > previousRequiredInstances ? previousRequiredInstances : required;
+    let availableInstances;
+    if (scaleUpDelayHours <= 0 || hour === 0) {
+      availableInstances =
+        hour === 0 && scaleUpDelayHours > 0
+          ? Math.min(required, minInstances)
+          : required;
+    } else {
+      const delayedTarget = requiredInstances[Math.max(0, hour - scaleUpDelayHours)];
+      if (required > runningInstances) {
+        availableInstances = Math.min(required, Math.max(runningInstances, delayedTarget));
+      } else {
+        availableInstances = required;
+      }
+    }
 
-    const effectiveCapacity = availableInstances * PAAS_CAPACITY * TARGET_UTILIZATION;
+    runningInstances = availableInstances;
 
+    const effectiveCapacity = Number(
+      (availableInstances * paasCapacity * targetUtilization).toFixed(2)
+    );
     const slaBreached = requests > effectiveCapacity;
 
-    previousRequiredInstances = required;
-
     return {
-    hour,
-    traffic_rps: requests,
-    required_instances: required,
-    available_instances: availableInstances,
-    effective_capacity_rps: effectiveCapacity,
-    sla_breached: slaBreached
+      hour,
+      traffic_rps: requests,
+      required_instances: required,
+      available_instances: availableInstances,
+      fixed_instances: peakInstances,
+      effective_capacity_rps: effectiveCapacity,
+      sla_breached: slaBreached
     };
-    });
+  });
 
-  // Fixed provisioning: keep enough instances for peak traffic.
-  const fixedInstanceHours = peakInstances * HOURS_PER_DAY;
+  // Fixed provisioning: keep enough instances running for the peak hour all day.
+  const fixedInstanceHours = peakInstances * hours_per_day;
 
-  // Elastic provisioning: count instances actually available each hour.
+  // Elastic provisioning: count instances actually running each hour.
   const elasticInstanceHours = hourlyResults.reduce(
     (total, item) => total + item.available_instances,
     0
@@ -76,32 +96,32 @@ function simulateElasticity(workload) {
     0
   );
 
-  const fixedDailyCost = fixedInstanceHours * PAAS_PRICE_PER_HOUR;
-  const elasticDailyCost = elasticInstanceHours * PAAS_PRICE_PER_HOUR;
+  const fixedDailyCost = fixedInstanceHours * paasPrice;
+  const elasticDailyCost = elasticInstanceHours * paasPrice;
+  const requiredDailyCost = requiredInstanceHours * paasPrice;
 
-  const fixedMonthlyCost = fixedDailyCost * DAYS_PER_MONTH;
-  const elasticMonthlyCost = elasticDailyCost * DAYS_PER_MONTH;
+  const fixedMonthlyCost = fixedDailyCost * days_per_month;
+  const elasticMonthlyCost = elasticDailyCost * days_per_month;
+  const requiredMonthlyCost = requiredDailyCost * days_per_month;
 
   const overProvisioningWaste =
     fixedInstanceHours === 0
       ? 0
-      : ((fixedInstanceHours - requiredInstanceHours) /
-          fixedInstanceHours) *
-        100;
+      : ((fixedInstanceHours - requiredInstanceHours) / fixedInstanceHours) * 100;
 
   const slaBreachHours = hourlyResults
-    .filter(item => item.sla_breached)
-    .map(item => item.hour);
+    .filter((item) => item.sla_breached)
+    .map((item) => item.hour);
 
   return {
-    currency: 'INR',
+    currency: RATE_CARD.currency,
     scaling_model: 'PaaS',
     system_parameters: {
-      target_utilization: TARGET_UTILIZATION,
-      minimum_instances: MIN_INSTANCES,
-      scale_up_delay_hours: SCALE_UP_DELAY_HOURS,
-      instance_capacity_rps: PAAS_CAPACITY,
-      instance_price_per_hour: PAAS_PRICE_PER_HOUR
+      target_utilization: targetUtilization,
+      minimum_instances: minInstances,
+      scale_up_delay_hours: scaleUpDelayHours,
+      instance_capacity_rps: paasCapacity,
+      instance_price_per_hour: paasPrice
     },
     peak_instances: peakInstances,
     hourly_results: hourlyResults,
@@ -109,14 +129,11 @@ function simulateElasticity(workload) {
       fixed_instance_hours: fixedInstanceHours,
       elastic_instance_hours: elasticInstanceHours,
       required_instance_hours: requiredInstanceHours,
-      over_provisioning_waste_percent: Number(
-        overProvisioningWaste.toFixed(2)
-      ),
+      over_provisioning_waste_percent: Number(overProvisioningWaste.toFixed(2)),
       fixed_monthly_cost: Number(fixedMonthlyCost.toFixed(2)),
       elastic_monthly_cost: Number(elasticMonthlyCost.toFixed(2)),
-      monthly_money_saved: Number(
-        (fixedMonthlyCost - elasticMonthlyCost).toFixed(2)
-      ),
+      required_monthly_cost: Number(requiredMonthlyCost.toFixed(2)),
+      monthly_money_saved: Number((fixedMonthlyCost - elasticMonthlyCost).toFixed(2)),
       sla_breach_hours: slaBreachHours.length,
       sla_breach_hour_numbers: slaBreachHours
     }
