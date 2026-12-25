@@ -1,7 +1,11 @@
 
-import Dashboard from "./pages/Dashboard";
-import "./App.css";
-import "./styles/Dashboard.css";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  NavLink,
+  Navigate
+} from "react-router-dom";
 
 import {
   LayoutDashboard,
@@ -12,62 +16,99 @@ import {
   Cloud
 } from "lucide-react";
 
+import Dashboard from "./pages/Dashboard";
+
+import {
+  CreateScenario,
+  Scenarios,
+  Compare,
+  HowWeDecide
+} from "./pages/OtherPages";
+
+import "./App.css";
+import "./styles/Dashboard.css";
+
 function App() {
   return (
-    <div className="app-layout">
-      <aside className="sidebar">
-        <div className="brand">
-          <Cloud size={25} />
-          <span>CloudWise</span>
-        </div>
+    <BrowserRouter>
+      <div className="app-layout">
 
-        <p className="sidebar-label">WORKSPACE</p>
+        <aside className="sidebar">
+          <div className="brand">
+            <Cloud size={25} />
+            <span>CloudWise</span>
+          </div>
 
-        <nav className="sidebar-nav">
-          <a className="nav-link active" href="#">
-            <LayoutDashboard size={18} />
-            Dashboard
-          </a>
+          <p className="sidebar-label">WORKSPACE</p>
 
-          <a className="nav-link" href="#">
-            <PlusCircle size={18} />
-            Create scenario
-          </a>
+          <nav className="sidebar-nav">
 
-          <a className="nav-link" href="#">
-            <Layers size={18} />
-            Scenarios
-          </a>
+            <NavLink to="/dashboard" className={({ isActive }) =>
+              `nav-link ${isActive ? "active" : ""}`
+            }>
+              <LayoutDashboard size={18} />
+              Dashboard
+            </NavLink>
 
-          <a className="nav-link" href="#">
-            <Scale size={18} />
-            Compare
-          </a>
+            <NavLink to="/create-scenario" className={({ isActive }) =>
+              `nav-link ${isActive ? "active" : ""}`
+            }>
+              <PlusCircle size={18} />
+              Create scenario
+            </NavLink>
 
-          <a className="nav-link" href="#">
-            <BookOpen size={18} />
-            How we decide
-          </a>
-        </nav>
+            <NavLink to="/scenarios" className={({ isActive }) =>
+              `nav-link ${isActive ? "active" : ""}`
+            }>
+              <Layers size={18} />
+              Scenarios
+            </NavLink>
 
-        <div className="sidebar-footer">
-          <span className="status-dot"></span>
-          CloudWise Workspace
-          <small>Cost intelligence platform</small>
-        </div>
-      </aside>
+            <NavLink to="/compare" className={({ isActive }) =>
+              `nav-link ${isActive ? "active" : ""}`
+            }>
+              <Scale size={18} />
+              Compare
+            </NavLink>
 
-      <main className="main-content">
-        <header className="topbar">
-          <span>Cloud Cost Intelligence</span>
-          <span className="user-label">My Workspace</span>
-        </header>
+            <NavLink to="/how-we-decide" className={({ isActive }) =>
+              `nav-link ${isActive ? "active" : ""}`
+            }>
+              <BookOpen size={18} />
+              How we decide
+            </NavLink>
 
-        <div className="content-area">
-          <Dashboard />
-        </div>
-      </main>
-    </div>
+          </nav>
+
+          <div className="sidebar-footer">
+            <span className="status-dot"></span>
+            CloudWise Workspace
+            <small>Cost intelligence platform</small>
+          </div>
+        </aside>
+
+        <main className="main-content">
+
+          <header className="topbar">
+            <span>Cloud Cost Intelligence</span>
+            <span className="user-label">My Workspace</span>
+          </header>
+
+          <div className="content-area">
+            <Routes>
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/create-scenario" element={<CreateScenario />} />
+              <Route path="/scenarios" element={<Scenarios />} />
+              <Route path="/compare" element={<Compare />} />
+              <Route path="/how-we-decide" element={<HowWeDecide />} />
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
+            </Routes>
+          </div>
+
+        </main>
+      </div>
+    </BrowserRouter>
   );
 }
 
