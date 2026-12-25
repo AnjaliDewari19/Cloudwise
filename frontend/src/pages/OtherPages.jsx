@@ -1,3 +1,4 @@
+import { API } from "../config/api";
 
 import { useEffect, useState } from "react";
 import {
@@ -9,12 +10,13 @@ import {
   ArrowLeftRight,
   Info,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Share2
 } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import "../styles/OtherPages.css";
 
-const API = "http://localhost:5000/api";
 
 function formatINR(value) {
   return new Intl.NumberFormat("en-IN", {
@@ -179,13 +181,19 @@ export function Scenarios() {
                 </p>
               </div>
 
-              <button
-                className="view-button"
-                onClick={() => viewCosts(scenario)}
-              >
-                <Eye size={16} />
-                View costs
-              </button>
+              <div className="scenario-actions">
+                <button
+                  className="view-button"
+                  onClick={() => viewCosts(scenario)}
+                >
+                  <Eye size={16} />
+                  View costs
+                </button>
+                <Link className="view-button scenario-share-link" to={`/scenario/${getScenarioId(scenario)}`}>
+                  <Share2 size={15} />
+                  Share view
+                </Link>
+              </div>
             </div>
 
             <div className="scenario-meta">
