@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 import Dashboard from "./pages/Dashboard";
-
+import "./styles/OtherPages.css";
 import CreateScenario from "./pages/CreateScenario";
 
 import {
