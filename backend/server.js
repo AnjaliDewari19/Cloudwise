@@ -6,6 +6,8 @@ const pool = require('./config/db');
 
 const app = express();
 
+const scenariosRoutes = require('./routes/scenarios');
+
 app.use(cors());
 app.use(express.json());
 
@@ -48,6 +50,8 @@ app.get('/api/db-test', async (req, res) => {
     });
   }
 });
+
+app.use('/api/scenarios', scenariosRoutes);
 
 const PORT = process.env.PORT || 5000;
 
