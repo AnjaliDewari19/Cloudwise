@@ -7,6 +7,9 @@ const pool = require('./config/db');
 const app = express();
 
 const scenariosRoutes = require('./routes/scenarios');
+const calculateCosts = require('./services/costTemp');
+const generateRecommendation = require('./services/recommendation');
+const simulateElasticity = require('./services/elasticitySimulator');
 
 app.use(cors());
 app.use(express.json());
@@ -48,6 +51,25 @@ app.get('/api/db-test', async (req, res) => {
       success: false,
       message: 'Database connection failed'
     });
+  }
+});
+
+// Stateless estimate endpoint required by the CloudWise specification.
+app.post('/api/estimate', (req, res) => {
+  try {
+    const workload = req.body || {};
+    const costs = calculateCosts(workload);
+    const recommendation = generateRecommendation(workload);
+    const elasticity = simulateElasticity(workload);
+
+    res.status(200).json({
+      success: true,
+      recommendation,
+      costs,
+      elasticity
+    });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
   }
 });
 
