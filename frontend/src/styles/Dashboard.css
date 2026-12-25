@@ -179,3 +179,11 @@
     height: 260px;
   }
 }
+
+.dashboard-actions { display:flex; gap:8px; align-items:center; }
+.dashboard-actions select { border:1px solid #e5e3dc; background:#fff; border-radius:8px; padding:10px 12px; color:#292d2a; max-width:230px; }
+.dashboard-actions button { border:1px solid #e5e3dc; background:#fff; border-radius:8px; padding:10px; cursor:pointer; color:#244c3d; }
+.elasticity-summary { margin-top:18px; padding:20px; }
+.elasticity-summary h3 { margin-top:0; }
+.elasticity-summary p { color:#66776c; font-size:13px; }
+@media(max-width:600px){ .dashboard-actions { width:100%; } .dashboard-actions select { flex:1; min-width:0; } }
