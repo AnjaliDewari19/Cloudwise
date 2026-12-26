@@ -150,6 +150,8 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
+app.listen(PORT, "0.0.0.0", () => {
   console.log(`CloudWise server running on port ${PORT} (commit ${COMMIT_SHA})`);
+  console.log(`Server running on port ${PORT}`);
 });
+
