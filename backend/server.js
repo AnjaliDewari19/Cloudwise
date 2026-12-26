@@ -44,7 +44,7 @@ app.use((req, res, next) => {
 // Required hackathon health check
 app.get('/health', (req, res) => {
   res.status(200).json({
-    roll_no: process.env.ROLL_NO || 'ADD_YOUR_ROLL_NUMBER',
+    roll_no: process.env.ROLL_NO || '2500321540025',
     problem: 2,
     commit: COMMIT_SHA
   });
