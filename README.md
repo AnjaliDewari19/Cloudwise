@@ -23,7 +23,9 @@ Formula:
 instances_needed = max(minimum_instances, ceil(requests_per_second / (capacity * target_utilization)))
 ```
 
-## 3. Technical architecture
+---
+
+### 3. Technical architecture
 Architecture diagram: [`docs/architecture-diagram.svg`](docs/architecture-diagram.svg)
 
 | Layer | Technology / Platform | Service Model | Why this layer fits |
@@ -36,7 +38,9 @@ Architecture diagram: [`docs/architecture-diagram.svg`](docs/architecture-diagra
 
 The backend is **completely stateless**—no scenario state is stored in server memory or on the local disk.
 
-## 4. Proof of zero cost
+---
+
+### 4. Proof of zero cost
 - **Frontend:** Vercel Hobby Free Tier (no card required)
 - **Backend:** Render Free Web Service (750 free instance hours/month, no card required)
 - **Database:** Neon Free Serverless Postgres (1 GB storage, scale-to-zero, no card required)
@@ -44,7 +48,9 @@ The backend is **completely stateless**—no scenario state is stored in server 
 
 > Confirmation: No credit or debit card was entered on any platform, and no paid or pay-as-you-go plan was started.
 
-## 5. Scaling to 800 users
+---
+
+### 5. Scaling to 800 users
 If all 800 students open CloudWise simultaneously:
 1. **What fails first:** On free-tier hosting, the **backend instance and database cold-start / connection pool** are the first bottlenecks—Render Free runs a single small instance that sleeps after 15 minutes idle, and opening many concurrent `pg` connections against Neon Free can queue queries during cold wake-up. Static frontend assets on Vercel CDN scale easily.
 2. **How elasticity handles it:**
@@ -53,7 +59,9 @@ If all 800 students open CloudWise simultaneously:
    - **Serverless Postgres + connection pooling (PgBouncer / Neon pooler):** keeps DB connections bounded and scales compute up on demand during spikes, then back to zero when idle.
    - **Caching `/api/config` & stateless `/api/estimate`:** read-heavy calculations require zero DB writes, so they scale linearly with CPU.
 
-## 6. Setup and API
+---
+
+### 6. Setup and API
 
 ### Run locally
 ```bash
@@ -108,11 +116,15 @@ npm run dev            # Runs on http://localhost:5173
 - **Mixed plan optimizer:** evaluates every VM family and reserved base count (`0..peak`) to automatically find the lowest-cost reserved + on-demand combination.
 - **PDF report export:** clean print-optimized report export on `/cost-analysis` and `/scenario/{id}`.
 
-## 7. Important links
+---
+
+### 7. Important links
 - **Live demo (frontend):** `ADD_DEPLOYED_FRONTEND_URL`
 - **Backend `/health`:** `ADD_DEPLOYED_BACKEND_URL/health`
 - **GitHub repository:** https://github.com/AnjaliDewari19/Cloudwise
 - **Demo video (2–3 min):** `ADD_DEMO_VIDEO_URL`
 
-## 8. Declaration
+---
+
+### 8. Declaration
 This project is my individual work for Cloud Hackathon 2026 (Problem 2 — CloudWise). AI coding assistance (Antigravity / Chatgpt) was used to help refactor configuration, fix bugs, add bonus cost/break-even features, polish UI/CSS, and draft documentation. I can explain every file and make a live change during the viva.
