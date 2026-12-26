@@ -119,10 +119,10 @@ npm run dev            # Runs on http://localhost:5173
 ---
 
 ### 7. Important links
-- **Live demo (frontend):** `https://cloudwise-steel-delta.vercel.app/`
-- **Backend `/health`:** `https://cloudwise-backend-dnqh.onrender.com/health`
+- **Live demo (frontend):** https://cloudwise-steel-delta.vercel.app
+- **Backend `/health`:** https://cloudwise-backend-dnqh.onrender.com/health
 - **GitHub repository:** https://github.com/AnjaliDewari19/Cloudwise
-- **Demo video (2–3 min):** `https://drive.google.com/file/d/1vfRPab2Grxb3SUgFYAC-ABt557qUymC-/view?usp=drive_link`
+- **Demo video (2–3 min):** https://drive.google.com/file/d/1vfRPab2Grxb3SUgFYAC-ABt557qUymC-/view?usp=drive_link
 
 ---
 
