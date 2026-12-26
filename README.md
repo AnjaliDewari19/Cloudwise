@@ -1,12 +1,14 @@
-# CloudWise
+# ☁️CloudWise
 
-## 1. Project overview
+### 1. Project overview
 - **Project name:** CloudWise
-- **Name & Roll Number:** Anjali Dewari (`ADD_YOUR_ROLL_NUMBER`)
+- **Name & Roll Number:** Anjali Dewari (`2500321540025`)
 - **Problem chosen:** Problem 2 — CloudWise (Fundamental Cloud Computing, 25VA302)
 - **Summary:** Rule-based cloud service-model advisor, cost estimator, and elastic scaling simulator on fictional pricing.
 
-## 2. System parameters
+---
+
+### 2. System parameters
 All official parameters and the fictional ABES Cloud rate card are centralized in one config file: **`backend/config/cloudConfig.js`**.
 
 | Parameter | Value | Where defined |
@@ -113,4 +115,4 @@ npm run dev            # Runs on http://localhost:5173
 - **Demo video (2–3 min):** `ADD_DEMO_VIDEO_URL`
 
 ## 8. Declaration
-This project is my individual work for Cloud Hackathon 2026 (Problem 2 — CloudWise). AI coding assistance (Antigravity / Gemini) was used to help refactor configuration, fix bugs, add bonus cost/break-even features, polish UI/CSS, and draft documentation. I can explain every file and make a live change during the viva.
+This project is my individual work for Cloud Hackathon 2026 (Problem 2 — CloudWise). AI coding assistance (Antigravity / Chatgpt) was used to help refactor configuration, fix bugs, add bonus cost/break-even features, polish UI/CSS, and draft documentation. I can explain every file and make a live change during the viva.
