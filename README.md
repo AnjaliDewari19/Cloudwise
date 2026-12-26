@@ -78,6 +78,11 @@ cp .env.example .env   # Defaults to VITE_API_URL=http://localhost:5000
 npm run dev            # Runs on http://localhost:5173
 ```
 
+### Demo admin login (for evaluators)
+- **Email:** `admin@cloudwise.in`
+- **Password:** `admin123`
+- Client-side demo gate only (`frontend/src/config/auth.js`); shareable `/scenario/:id` report URLs remain publicly viewable without logging in.
+
 ### Environment variable names (from `.env.example`)
 - **Backend (`backend/.env.example`):** `PORT`, `DATABASE_URL`, `ROLL_NO`, `COMMIT_SHA`
 - **Frontend (`frontend/.env.example`):** `VITE_API_URL`
